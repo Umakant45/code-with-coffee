@@ -1,0 +1,214 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Portal - Code with Coffee</title>
+
+  <link rel="stylesheet" href="assets/css/styles.css">
+
+  <style>
+    .staff-page {
+      max-width: 1100px;
+      margin: 40px auto;
+      padding: 20px;
+    }
+
+    .staff-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .staff-orders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+    }
+
+    .staff-order {
+      padding: 18px;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      background: var(--card, #fff);
+      color: var(--text, #222);
+    }
+
+    .staff-order button {
+      margin: 6px 6px 0 0;
+      padding: 9px 12px;
+      cursor: pointer;
+    }
+
+    .staff-message {
+      padding: 14px;
+      border-radius: 8px;
+      background: #f3f3f3;
+      color: #222;
+    }
+
+    .staff-error {
+      color: #b42318;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="site-nav"></div>
+
+  <main class="staff-page">
+    <div class="staff-header">
+      <div>
+        <h1>Staff Portal</h1>
+        <p>Manage customer orders at Code with Coffee.</p>
+      </div>
+
+      <button id="refreshOrders" type="button">Refresh orders</button>
+    </div>
+
+    <p id="staffMessage" class="staff-message">
+      Verifying your account...
+    </p>
+
+    <section id="staffOrders" class="staff-orders"
+      aria-live="polite"></section>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="assets/js/supabase-config.js"></script>
+  <script src="assets/js/partials.js"></script>
+  <script src="assets/js/main.js"></script>
+
+  <script>
+    (async function protectStaffPage() {
+      const db = window.CWC_SUPABASE;
+      const message = document.getElementById("staffMessage");
+      const ordersContainer = document.getElementById("staffOrders");
+      const refreshButton = document.getElementById("refreshOrders");
+
+      // Hide order information until access is verified.
+      ordersContainer.style.display = "none";
+      refreshButton.style.display = "none";
+
+      if (!db) {
+        message.textContent = "Supabase is unavailable. Please try again.";
+        return;
+      }
+
+      const { data: sessionData, error: sessionError } =
+        await db.auth.getSession();
+
+      if (sessionError || !sessionData.session) {
+        window.location.replace("login.html");
+        return;
+      }
+
+      const user = sessionData.session.user;
+
+      const { data: profile, error: profileError } = await db
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      if (profileError || !profile) {
+        message.textContent = "Unable to verify your account role.";
+        return;
+      }
+
+      if (!["staff", "owner"].includes(profile.role)) {
+        message.textContent = "Access denied. Staff accounts only.";
+        window.location.replace("index.html");
+        return;
+      }
+
+      // Account is authorized.
+      message.textContent = "Welcome to the Staff Portal.";
+      ordersContainer.style.display = "grid";
+      refreshButton.style.display = "inline-block";
+
+      async function loadOrders() {
+        message.textContent = "Loading orders...";
+        ordersContainer.replaceChildren();
+
+        try {
+          // Use the existing project API.
+          await API.refreshOrders();
+          const orders = await API.getOrders();
+
+          if (!Array.isArray(orders) || orders.length === 0) {
+            message.textContent = "No orders found.";
+            return;
+          }
+
+          ordersContainer.replaceChildren();
+
+          orders.forEach(order => {
+            const card = document.createElement("article");
+            card.className = "staff-order";
+
+            const title = document.createElement("h2");
+            title.textContent = "Order #" + String(order.id).slice(0, 8);
+
+            const status = document.createElement("p");
+            status.textContent = "Status: " + (order.status || "New");
+
+            const total = document.createElement("p");
+            total.textContent = "Total: ₹" +
+              Number(order.total || 0).toFixed(2);
+
+            card.append(title, status, total);
+
+            const nextStatus = {
+              New: "Accepted",
+              Accepted: "Preparing",
+              Preparing: "Ready",
+              Ready: "Served"
+            };
+
+            const next = nextStatus[order.status || "New"];
+
+            if (next) {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.textContent = "Mark " + next;
+              button.addEventListener("click", async () => {
+                button.disabled = true;
+
+                try {
+                  await API.updateOrderStatus(order.id, next);
+                  await loadOrders();
+                } catch (error) {
+                  console.error(error);
+                  message.textContent =
+                    "Could not update order. Check permissions and try again.";
+                  button.disabled = false;
+                }
+              });
+
+              card.appendChild(button);
+            }
+
+            ordersContainer.appendChild(card);
+          });
+
+          message.textContent = "Orders loaded successfully.";
+        } catch (error) {
+          console.error("Order loading failed:", error);
+          message.textContent =
+            "Could not load orders. Check the console and Supabase permissions.";
+        }
+      }
+
+      refreshButton.addEventListener("click", loadOrders);
+      await loadOrders();
+    })();
+  </script>
+</body>
+</html>

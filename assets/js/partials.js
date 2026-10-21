@@ -14,7 +14,7 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="index.html">Home</a>
         <a href="menu.html">Menu</a>
-        <a href="admin.html">Staff</a>
+        <a href="#" id="staffPortalLink">Staff</a>
         <a href="about.html">About</a>
         <a href="contact.html">Contact</a>
         <a href="faq.html">FAQ</a>
@@ -63,7 +63,7 @@
           <a href="login.html">Login</a>
           <a href="signup.html">Sign up</a>
           <a href="dashboard.html">Dashboard</a>
-          <a href="admin.html">Staff portal</a>
+          <a href="admin.html">Staff</a>
           <a href="cart.html">Cart</a>
         </div>
         <div>
@@ -106,3 +106,45 @@
     appendChrome();
   }
 })();
+document.addEventListener("click", async function (event) {
+  const link = event.target.closest("#staffPortalLink");
+  if (!link) return;
+
+  event.preventDefault();
+
+  const db = window.CWC_SUPABASE;
+
+  if (!db) {
+    alert("Authentication is unavailable. Please try again.");
+    return;
+  }
+
+  const { data: sessionData, error: sessionError } =
+    await db.auth.getSession();
+
+  if (sessionError || !sessionData.session) {
+    window.location.href = "login.html";
+    return;
+  }
+
+  const user = sessionData.session.user;
+
+  const { data: profile, error } = await db
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (error || !profile) {
+    alert("Could not verify your account role.");
+    return;
+  }
+
+  if (profile.role === "owner") {
+    window.location.href = "admin.html";
+  } else if (profile.role === "staff") {
+    window.location.href = "staff.html";
+  } else {
+    alert("You do not have staff portal access.");
+  }
+});

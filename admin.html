@@ -17,93 +17,7 @@
   <script src="assets/js/partials.js"></script>
 
 
-  <!-- ============================= -->
-  <!-- STAFF LOGIN GATE -->
-  <!-- ============================= -->
-
-  <div
-    id="staffGate"
-    style="
-      display:none;
-      position:fixed;
-      inset:0;
-      background:rgba(39,22,14,.72);
-      z-index:300;
-      place-items:center;
-      padding:1rem;
-    "
-  >
-
-    <form
-      id="staffLogin"
-      class="panel"
-      style="width:min(100%,420px)"
-    >
-
-      <span class="eyebrow">
-        Restricted area
-      </span>
-
-      <h2 style="margin:.5rem 0 1rem">
-        Staff sign in
-      </h2>
-
-      <div class="form-row">
-        <label>Work email</label>
-
-        <input
-          name="email"
-          type="email"
-          required
-          placeholder="staff@codewithcoffee.com"
-        >
-      </div>
-
-
-      <div class="form-row">
-        <label>Password</label>
-
-        <input
-          name="password"
-          type="password"
-          required
-          placeholder="Enter password"
-        >
-      </div>
-
-
-      <div class="form-row">
-        <label>Role</label>
-
-        <select name="role">
-          <option>Staff</option>
-          <option>Owner</option>
-        </select>
-      </div>
-
-
-      <button class="btn btn-primary btn-block">
-        Enter staff portal
-      </button>
-
-
-      <small
-        style="
-          display:block;
-          text-align:center;
-          margin-top:1rem;
-          color:var(--text-muted)
-        "
-      >
-        Demo: any email and password will work.
-      </small>
-
-    </form>
-
-  </div>
-
-
-
+  
   <!-- ============================= -->
   <!-- MAIN -->
   <!-- ============================= -->
@@ -737,45 +651,55 @@
   <script>
 
     /* ==========================================
-       STAFF LOGIN
-       ========================================== */
+   SUPABASE OWNER AUTHORIZATION
+   ========================================== */
 
-    const gate =
-      document.getElementById('staffGate');
+(async function protectAdminPage() {
+  // Hide dashboard content until the role is verified.
+  document.querySelector("main").style.display = "none";
 
+  const db = window.CWC_SUPABASE;
 
-    if (!localStorage.getItem('cwc-staff')) {
+  if (!db) {
+    alert("Supabase is unavailable. Please try again.");
+    return;
+  }
 
-      gate.style.display = 'grid';
+  const { data: sessionData, error: sessionError } =
+    await db.auth.getSession();
 
-    }
+  if (sessionError || !sessionData.session) {
+    window.location.replace("login.html");
+    return;
+  }
 
+  const user = sessionData.session.user;
 
-    document.getElementById('staffLogin').onsubmit =
-      e => {
+  const { data: profile, error } = await db
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
 
-        e.preventDefault();
+  if (error || !profile) {
+    alert("Could not verify your account role.");
+    await db.auth.signOut();
+    window.location.replace("login.html");
+    return;
+  }
 
-        const d =
-          Object.fromEntries(
-            new FormData(e.target)
-          );
+  if (profile.role !== "owner") {
+    alert("This dashboard is restricted to the owner.");
+    window.location.replace("index.html");
+    return;
+  }
 
-        localStorage.setItem(
-          'cwc-staff',
-          JSON.stringify(d)
-        );
+  // Verified owner: show the dashboard.
+  document.querySelector("main").style.display = "";
 
-        gate.style.display = 'none';
-
-        toast(
-          `Welcome, ${d.role}`,
-          'success'
-        );
-
-      };
-
-
+  // Continue with the existing dashboard initialization.
+  render();
+})();
 
     /* ==========================================
        ORDER STATUS
