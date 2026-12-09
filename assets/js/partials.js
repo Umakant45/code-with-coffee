@@ -28,7 +28,9 @@
           🛒
           <span class="cart-badge" data-cart-count style="display:none">0</span>
         </a>
-        <a class="icon-btn" href="login.html" aria-label="Account">👤</a>
+        <a class="icon-btn" href="login.html" id="accountLink" aria-label="Account">
+  👤
+</a>
         <button class="icon-btn hamburger" aria-label="Menu">☰</button>
       </div>
     </div>
@@ -141,10 +143,31 @@ document.addEventListener("click", async function (event) {
   }
 
   if (profile.role === "owner") {
-    window.location.href = "admin.html";
-  } else if (profile.role === "staff") {
-    window.location.href = "staff.html";
-  } else {
-    alert("You do not have staff portal access.");
+  window.location.href = "admin.html";
+} else {
+  alert("Access denied. Owner authorization required.");
+}
+});
+document.addEventListener("click", async function (event) {
+  const accountLink = event.target.closest("#accountLink");
+
+  if (!accountLink) return;
+
+  event.preventDefault();
+
+  const db = window.CWC_SUPABASE;
+
+  if (!db) {
+    window.location.href = "login.html";
+    return;
   }
+
+  const { data, error } = await db.auth.getSession();
+
+  if (error || !data.session) {
+    window.location.href = "login.html";
+    return;
+  }
+
+  window.location.href = "dashboard.html";
 });
