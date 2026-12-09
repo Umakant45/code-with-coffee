@@ -345,18 +345,18 @@ const API = {
       desc: row.description || ''
     }));
 
-    if (mappedMenu.length) {
-      MENU.splice(
-        0,
-        MENU.length,
-        ...mappedMenu
-      );
+    // Replace the local menu even when no items are available.
+    // This prevents hidden/deleted items from remaining visible from stale data.
+    MENU.splice(
+      0,
+      MENU.length,
+      ...mappedMenu
+    );
 
-      // Tell menu.html to render the new data
-      window.dispatchEvent(
-        new Event('menu-change')
-      );
-    }
+    // Tell menu.html and other pages to render the latest data.
+    window.dispatchEvent(
+      new Event('menu-change')
+    );
 
     return MENU;
 

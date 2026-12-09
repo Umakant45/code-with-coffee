@@ -991,35 +991,272 @@
     }
 
 /* ==========================================
-   MENU MODAL
+   MENU MANAGEMENT
    ========================================== */
 
 const menuModal = document.getElementById('menuModal');
+const menuForm = document.getElementById('menuForm');
+const menuList = document.getElementById('menuAdminList');
 const addMenuItem = document.getElementById('addMenuItem');
 const closeMenuModal = document.getElementById('closeMenuModal');
 const cancelMenu = document.getElementById('cancelMenu');
+const menuCategory = document.getElementById('menuCategory');
+const menuDb = window.CWC_SUPABASE;
 
-addMenuItem.onclick = () => {
-  document.getElementById('menuForm').reset();
+let adminMenuItems = [];
+let adminCategories = [];
 
-  document.getElementById('menuItemId').value = '';
-  document.getElementById('menuFormTitle').textContent = 'Add Menu Item';
-
-  menuModal.style.display = 'grid';
-};
+function escapeMenuHTML(value = '') {
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;',
+    '"': '&quot;', "'": '&#39;'
+  }[char]));
+}
 
 function closeMenuEditor() {
   menuModal.style.display = 'none';
 }
 
-closeMenuModal.onclick = closeMenuEditor;
-cancelMenu.onclick = closeMenuEditor;
+function openMenuEditor(item = null) {
+  menuForm.reset();
+  document.getElementById('menuItemId').value = item?.id || '';
+  document.getElementById('menuFormTitle').textContent =
+    item ? 'Edit Menu Item' : 'Add Menu Item';
 
-menuModal.addEventListener('click', e => {
-  if (e.target === menuModal) {
+  document.getElementById('menuName').value = item?.name || '';
+  document.getElementById('menuDescription').value = item?.description || '';
+  document.getElementById('menuCategory').value = item?.category_id || '';
+  document.getElementById('menuPrice').value = item?.price ?? '';
+  document.getElementById('menuImage').value = item?.image_url || '';
+  document.getElementById('menuRating').value = item?.rating ?? 5;
+  document.getElementById('menuTag').value = item?.tag || '';
+  document.getElementById('menuVeg').checked = item?.is_veg ?? true;
+  document.getElementById('menuAvailable').checked = item?.is_available ?? true;
+  document.getElementById('menuFeatured').checked = item?.is_featured ?? false;
+
+  menuModal.style.display = 'grid';
+}
+
+async function loadMenuCategories() {
+  const { data, error } = await menuDb
+    .from('categories')
+    .select('id,name,is_active,sort_order')
+    .order('sort_order', { ascending: true });
+
+  if (error) throw error;
+
+  adminCategories = data || [];
+  menuCategory.innerHTML =
+    '<option value="">Select category</option>' +
+    adminCategories
+      .filter(category => category.is_active !== false)
+      .map(category =>
+        `<option value="${escapeMenuHTML(category.id)}">${escapeMenuHTML(category.name)}</option>`
+      ).join('');
+}
+
+async function loadAdminMenu() {
+  if (!menuDb) {
+    menuList.innerHTML = '<p class="error">Supabase is not configured.</p>';
+    return;
+  }
+
+  menuList.innerHTML = '<p style="color:var(--text-muted)">Loading menu items...</p>';
+
+  try {
+    await loadMenuCategories();
+
+    const { data, error } = await menuDb
+      .from('menu_items')
+      .select('id,item_code,category_id,name,description,price,image_url,is_veg,is_available,is_featured,rating,tag,icon')
+      .order('id', { ascending: true });
+
+    if (error) throw error;
+
+    adminMenuItems = data || [];
+    renderAdminMenu();
+  } catch (error) {
+    console.error('Menu management load failed:', error);
+    menuList.innerHTML =
+      `<p style="color:var(--danger)">Could not load menu items: ${escapeMenuHTML(error.message)}</p>`;
+  }
+}
+
+function renderAdminMenu() {
+  if (!adminMenuItems.length) {
+    menuList.innerHTML = '<p style="color:var(--text-muted)">No menu items found. Add your first item.</p>';
+    return;
+  }
+
+  const categoryNames = Object.fromEntries(
+    adminCategories.map(category => [category.id, category.name])
+  );
+
+  menuList.innerHTML = `
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem">
+      <span class="eyebrow">${adminMenuItems.length} total items</span>
+      <span class="eyebrow">${adminMenuItems.filter(item => item.is_available).length} available</span>
+      <span class="eyebrow">${adminMenuItems.filter(item => !item.is_available).length} hidden</span>
+    </div>
+    <div style="display:grid;gap:.85rem">
+      ${adminMenuItems.map(item => `
+        <article class="order-card" style="align-items:center;gap:1rem">
+          <img
+            src="${escapeMenuHTML(item.image_url || '')}"
+            alt="${escapeMenuHTML(item.name)}"
+            loading="lazy"
+            onerror="this.style.display='none'"
+            style="width:76px;height:76px;object-fit:cover;border-radius:12px;background:var(--surface)"
+          >
+          <div style="flex:1;min-width:160px">
+            <b>${escapeMenuHTML(item.name)}</b>
+            <div style="color:var(--text-muted);font-size:.9rem">
+              ${escapeMenuHTML(categoryNames[item.category_id] || 'Uncategorised')} · ₹${Number(item.price).toFixed(2)}
+            </div>
+            <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.35rem">
+              <small>${item.is_veg ? '🟢 Veg' : '🔴 Non-veg'}</small>
+              <small>· ${item.is_available ? 'Available' : 'Hidden'}</small>
+              ${item.is_featured ? '<small>· Featured</small>' : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:.45rem;flex-wrap:wrap">
+            <button type="button" class="btn btn-outline" data-menu-edit="${escapeMenuHTML(item.id)}">Edit</button>
+            <button type="button" class="btn btn-outline" data-menu-toggle="${escapeMenuHTML(item.id)}">
+              ${item.is_available ? 'Hide' : 'Show'}
+            </button>
+            <button type="button" class="btn btn-outline" data-menu-delete="${escapeMenuHTML(item.id)}" style="color:var(--danger)">Delete</button>
+          </div>
+        </article>
+      `).join('')}
+    </div>
+  `;
+
+  menuList.querySelectorAll('[data-menu-edit]').forEach(button => {
+    button.addEventListener('click', () => {
+      const item = adminMenuItems.find(row => String(row.id) === button.dataset.menuEdit);
+      if (item) openMenuEditor(item);
+    });
+  });
+
+  menuList.querySelectorAll('[data-menu-toggle]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const item = adminMenuItems.find(row => String(row.id) === button.dataset.menuToggle);
+      if (!item) return;
+
+      button.disabled = true;
+      const { error } = await menuDb
+        .from('menu_items')
+        .update({ is_available: !item.is_available, updated_at: new Date().toISOString() })
+        .eq('id', item.id);
+
+      if (error) {
+        console.error(error);
+        toast(`Could not change availability: ${error.message}`, 'error');
+      } else {
+        toast(item.is_available ? 'Item hidden from customer menu' : 'Item is now visible', 'success');
+        await loadAdminMenu();
+        await API.refreshMenu();
+      }
+      button.disabled = false;
+    });
+  });
+
+  menuList.querySelectorAll('[data-menu-delete]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const item = adminMenuItems.find(row => String(row.id) === button.dataset.menuDelete);
+      if (!item || !confirm(`Delete "${item.name}" from the menu? This cannot be undone.`)) return;
+
+      button.disabled = true;
+      const { error } = await menuDb
+        .from('menu_items')
+        .delete()
+        .eq('id', item.id);
+
+      if (error) {
+        console.error(error);
+        toast(`Could not delete item: ${error.message}`, 'error');
+      } else {
+        toast('Menu item deleted', 'success');
+        await loadAdminMenu();
+        await API.refreshMenu();
+      }
+      button.disabled = false;
+    });
+  });
+}
+
+addMenuItem.addEventListener('click', () => openMenuEditor());
+closeMenuModal.addEventListener('click', closeMenuEditor);
+cancelMenu.addEventListener('click', closeMenuEditor);
+
+menuModal.addEventListener('click', event => {
+  if (event.target === menuModal) closeMenuEditor();
+});
+
+menuForm.addEventListener('submit', async event => {
+  event.preventDefault();
+
+  if (!menuDb) {
+    toast('Supabase is not configured', 'error');
+    return;
+  }
+
+  const submitButton = menuForm.querySelector('[type="submit"]');
+  submitButton.disabled = true;
+
+  const id = document.getElementById('menuItemId').value;
+  const name = document.getElementById('menuName').value.trim();
+  const categoryId = menuCategory.value;
+  const price = Number(document.getElementById('menuPrice').value);
+
+  if (!name || !categoryId || !Number.isFinite(price) || price < 0) {
+    toast('Enter a name, category, and valid price', 'error');
+    submitButton.disabled = false;
+    return;
+  }
+
+  const payload = {
+    name,
+    description: document.getElementById('menuDescription').value.trim(),
+    category_id: categoryId,
+    price,
+    image_url: document.getElementById('menuImage').value.trim() || null,
+    rating: Number(document.getElementById('menuRating').value || 0),
+    tag: document.getElementById('menuTag').value.trim() || null,
+    is_veg: document.getElementById('menuVeg').checked,
+    is_available: document.getElementById('menuAvailable').checked,
+    is_featured: document.getElementById('menuFeatured').checked,
+    icon: '☕'
+  };
+
+  try {
+    let result;
+    if (id) {
+      result = await menuDb
+        .from('menu_items')
+        .update({ ...payload, updated_at: new Date().toISOString() })
+        .eq('id', id);
+    } else {
+      payload.item_code = `cwc-${Date.now()}`;
+      result = await menuDb.from('menu_items').insert(payload);
+    }
+
+    if (result.error) throw result.error;
+
     closeMenuEditor();
+    toast(id ? 'Menu item updated successfully' : 'Menu item added successfully', 'success');
+    await loadAdminMenu();
+    await API.refreshMenu();
+  } catch (error) {
+    console.error('Menu item save failed:', error);
+    toast(`Could not save item: ${error.message}`, 'error');
+  } finally {
+    submitButton.disabled = false;
   }
 });
+
+/* Load the complete list, including hidden items, for the owner. */
+loadAdminMenu();
 
     /* ==========================================
        REFRESH
