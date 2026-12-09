@@ -30,6 +30,11 @@
           <span class="ico">🔍</span>
           <input id="menuSearch" type="search" placeholder="Search the menu…" aria-label="Search menu" />
         </div>
+        <select id="menuSort" class="menu-sort" aria-label="Sort menu items">
+          <option value="default">Sort: Featured</option>
+          <option value="low-high">Price: Low to High</option>
+          <option value="high-low">Price: High to Low</option>
+        </select>
         <div class="chips" id="catChips"></div>
       </div>
       <div class="grid-cards" id="menuGrid"></div>
@@ -42,9 +47,11 @@
 <script>
   let active = 'All';
   let query = '';
+  let sortOrder = 'default';
 
   const chipsHost = document.getElementById('catChips');
   const searchInput = document.getElementById('menuSearch');
+  const sortSelect = document.getElementById('menuSort');
   const menuHost = document.getElementById('menuGrid');
   const emptyState = document.getElementById('emptyState');
 
@@ -91,6 +98,12 @@
       return matchesCategory && matchesSearch;
     });
 
+    if (sortOrder === 'low-high') {
+      items.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    } else if (sortOrder === 'high-low') {
+      items.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    }
+
     menuHost.innerHTML = items.map(productCard).join('');
     emptyState.style.display = items.length ? 'none' : 'block';
     bindCardActions(menuHost);
@@ -110,6 +123,11 @@
 
   searchInput.addEventListener('input', event => {
     query = event.target.value.toLowerCase().trim();
+    render();
+  });
+
+  sortSelect.addEventListener('change', event => {
+    sortOrder = event.target.value;
     render();
   });
 
