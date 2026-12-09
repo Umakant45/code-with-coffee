@@ -40,15 +40,25 @@
         </div>
         <div>
           <div class="panel">
-            <h3>Visit us</h3>
-            <p>📍 42 Bean Street, Brewtown — 411038</p>
-            <p>🕒 Mon–Sun · 7:00 AM – 11:00 PM</p>
-            <p>📞 +91 98765 43210</p>
-            <p>✉️ hello@codewithcoffee.cafe</p>
-            <div class="social" style="margin-top:1rem">
-              <a href="#" style="background:var(--coffee-700); color:var(--cream-50); padding:0; width:38px; height:38px; border-radius:999px; display:grid; place-items:center">IG</a>
-              <a href="#" style="background:var(--coffee-700); color:var(--cream-50); padding:0; width:38px; height:38px; border-radius:999px; display:grid; place-items:center">X</a>
-              <a href="#" style="background:var(--coffee-700); color:var(--cream-50); padding:0; width:38px; height:38px; border-radius:999px; display:grid; place-items:center">f</a>
+            <h3>Contact details</h3>
+            <!-- Replace the placeholder details below with your actual café information. -->
+            <p>📍 <strong>Address:</strong> MGMs college of CS and IT, Nanded-431606</p>
+            <p>🕒 <strong>Hours:</strong> 7:00 AM – 11:00 PM</p>
+            <p>📞 <strong>Phone:</strong> <a href="tel:+919370067795">+91 9370067795</a></p>
+            <p>✉️ <strong>Email:</strong> <a href="mailto:your-email@example.com">kautkarumakant@gmail.com</a></p>
+
+            <h4 style="margin:1.25rem 0 .75rem">Connect with us</h4>
+            <div class="social" style="margin-top:1rem; display:flex; gap:.75rem; flex-wrap:wrap">
+              <!-- Replace each placeholder URL with the corresponding Code with Coffee profile URL. -->
+              <a href="https://www.instagram.com/umakant_kautkar/" target="_blank" rel="noopener noreferrer"
+                 aria-label="Instagram" title="Instagram"
+                 style="background:var(--coffee-700); color:var(--cream-50); padding:0; width:42px; height:42px; border-radius:999px; display:grid; place-items:center; font-weight:700">IG</a>
+              <a href="https://www.linkedin.com/in/umakant-kautkar-6a0180312/" target="_blank" rel="noopener noreferrer"
+                 aria-label="LinkedIn" title="LinkedIn"
+                 style="background:var(--coffee-700); color:var(--cream-50); padding:0; width:42px; height:42px; border-radius:999px; display:grid; place-items:center; font-weight:700">in</a>
+              <a href="https://x.com/KautkarUmakant" target="_blank" rel="noopener noreferrer"
+                 aria-label="X" title="X"
+                 style="background:var(--coffee-700); color:var(--cream-50); padding:0; width:42px; height:42px; border-radius:999px; display:grid; place-items:center; font-weight:700">X</a>
             </div>
           </div>
           <div class="panel" style="margin-top:1.25rem">
@@ -62,13 +72,61 @@
 
   <script src="assets/js/main.js"></script>
   <script>
-    document.getElementById('contactForm').addEventListener('submit', e => {
+    const contactForm = document.getElementById('contactForm');
+
+    contactForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      if (!f.name || !f.email || !f.subject || !f.message) { toast('Please fill all fields', 'error'); return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) { toast('Enter a valid email', 'error'); return; }
-      e.target.reset();
-      toast('Message sent — we\'ll be in touch!', 'success');
+
+      const formData = Object.fromEntries(new FormData(contactForm));
+      const name = String(formData.name || '').trim();
+      const email = String(formData.email || '').trim();
+      const subject = String(formData.subject || '').trim();
+      const message = String(formData.message || '').trim();
+
+      if (!name || !email || !subject || !message) {
+        toast('Please fill all fields', 'error');
+        return;
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        toast('Enter a valid email', 'error');
+        return;
+      }
+
+      if (!window.CWC_SUPABASE) {
+        toast('Contact service is unavailable. Please try again later.', 'error');
+        console.error('Supabase client is not initialized.');
+        return;
+      }
+
+      const submitButton = contactForm.querySelector('button[type="submit"]');
+      const originalButtonText = submitButton.textContent;
+
+      submitButton.disabled = true;
+      submitButton.textContent = 'Sending...';
+
+      try {
+        const { data, error } = await window.CWC_SUPABASE.functions.invoke(
+          'send-contact-message',
+          {
+            body: { name, email, subject, message }
+          }
+        );
+
+        if (error) throw error;
+        if (!data || data.success !== true) {
+          throw new Error(data?.error || 'Message could not be sent.');
+        }
+
+        contactForm.reset();
+        toast('Message sent — we\'ll be in touch!', 'success');
+      } catch (error) {
+        console.error('Contact form submission failed:', error);
+        toast(error?.message || 'Unable to send your message. Please try again.', 'error');
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = originalButtonText;
+      }
     });
   </script>
 </body>
