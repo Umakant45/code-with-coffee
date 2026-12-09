@@ -38,67 +38,82 @@
   </section>
 
   <script src="assets/js/main.js"></script>
-  <script src="assets/js/main.js"></script>
 
 <script>
-  const cats = ['All', 'Coffee', 'Tea', 'Snacks', 'Desserts', 'Breakfast'];
-  let active = 'All', query = '';
+  let active = 'All';
+  let query = '';
 
   const chipsHost = document.getElementById('catChips');
+  const searchInput = document.getElementById('menuSearch');
+  const menuHost = document.getElementById('menuGrid');
+  const emptyState = document.getElementById('emptyState');
 
-  chipsHost.innerHTML = cats.map(c =>
-    `<button class="chip ${c === 'All' ? 'active' : ''}" data-cat="${c}">${c}</button>`
-  ).join('');
-
-  chipsHost.addEventListener('click', e => {
-    const b = e.target.closest('[data-cat]');
-    if (!b) return;
-
-    active = b.dataset.cat;
-
-    chipsHost.querySelectorAll('.chip').forEach(c =>
-      c.classList.toggle(
-        'active',
-        c.dataset.cat === active
+  function renderCategoryChips(items) {
+    const categories = [
+      'All',
+      ...new Set(
+        items
+          .map(item => String(item.cat || '').trim())
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b))
       )
-    );
+    ];
 
-    render();
-  });
+    if (!categories.some(category => category.toLowerCase() === active.toLowerCase())) {
+      active = 'All';
+    }
 
-  document.getElementById('menuSearch').addEventListener('input', e => {
-    query = e.target.value.toLowerCase().trim();
-    render();
-  });
+    chipsHost.innerHTML = '';
 
-  function render() {
-    const items = API.getMenu().filter(i =>
-      (active === 'All' || i.cat === active) &&
-      (
-        !query ||
-        i.name.toLowerCase().includes(query) ||
-        i.cat.toLowerCase().includes(query)
-      )
-    );
-
-    const host = document.getElementById('menuGrid');
-
-    host.innerHTML = items.map(productCard).join('');
-
-    document.getElementById('emptyState').style.display =
-      items.length ? 'none' : 'block';
-
-    bindCardActions(host);
-
-    host.querySelectorAll('.reveal').forEach(el =>
-      el.classList.add('in')
-    );
+    categories.forEach(category => {
+      const button = document.createElement('button');
+      button.className = `chip${category.toLowerCase() === active.toLowerCase() ? ' active' : ''}`;
+      button.dataset.cat = category;
+      button.textContent = category;
+      chipsHost.appendChild(button);
+    });
   }
 
-  // Show menu immediately
-  render();
+  function render() {
+    const allItems = API.getMenu();
+    renderCategoryChips(allItems);
 
-  // Re-render when Supabase menu is loaded
+    const items = allItems.filter(item => {
+      const category = String(item.cat || '');
+      const name = String(item.name || '');
+      const matchesCategory =
+        active === 'All' || category.toLowerCase() === active.toLowerCase();
+      const matchesSearch =
+        !query ||
+        name.toLowerCase().includes(query) ||
+        category.toLowerCase().includes(query);
+
+      return matchesCategory && matchesSearch;
+    });
+
+    menuHost.innerHTML = items.map(productCard).join('');
+    emptyState.style.display = items.length ? 'none' : 'block';
+    bindCardActions(menuHost);
+
+    menuHost.querySelectorAll('.reveal').forEach(element => {
+      element.classList.add('in');
+    });
+  }
+
+  chipsHost.addEventListener('click', event => {
+    const button = event.target.closest('[data-cat]');
+    if (!button) return;
+
+    active = button.dataset.cat;
+    render();
+  });
+
+  searchInput.addEventListener('input', event => {
+    query = event.target.value.toLowerCase().trim();
+    render();
+  });
+
+  render();
   window.addEventListener('menu-change', render);
 </script>
 </body>
